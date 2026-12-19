@@ -1,0 +1,41 @@
+name: Build Lively Sound Bank
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    name: "macOS AU and VST3"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure universal build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Engine self test
+        run: ./build/dsp_test
+
+      - name: Ad-hoc sign
+        run: |
+          cd build/LivelySoundBank_artefacts/Release
+          for b in AU/*.component VST3/*.vst3; do
+            codesign --force --deep -s - "$b"
+          done
+
+      - name: Package
+        run: |
+          cd build/LivelySoundBank_artefacts/Release
+          ditto -c -k --keepParent AU/*.component LivelySoundBank-AU.zip
+          ditto -c -k --keepParent VST3/*.vst3 LivelySoundBank-VST3.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LivelySoundBank-macOS
+          path: |
+            build/LivelySoundBank_artefacts/Release/LivelySoundBank-AU.zip
+            build/LivelySoundBank_artefacts/Release/LivelySoundBank-VST3.zip
